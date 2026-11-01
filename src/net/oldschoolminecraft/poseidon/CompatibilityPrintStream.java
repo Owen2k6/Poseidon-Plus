@@ -2,15 +2,16 @@ package net.oldschoolminecraft.poseidon;
 
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 
 public class CompatibilityPrintStream extends PrintStream
 {
     private boolean lastWasNewline = false;
 
-    public CompatibilityPrintStream(OutputStream out)
+    public CompatibilityPrintStream(OutputStream out) throws UnsupportedEncodingException
     {
-        super(out, true, StandardCharsets.UTF_8);
+        super(out, true, "UTF-8");
     }
 
     @Override

@@ -21,8 +21,16 @@ public class Main {
         // Todo: Installation script
 
         // poseidon plus java 25 compatibility print stream
-        System.setOut(new CompatibilityPrintStream(System.out));
-        System.setErr(new CompatibilityPrintStream(System.err));
+        if (!System.getProperty("java.version").contains("1.8"))
+        {
+            try
+            {
+                System.setOut(new CompatibilityPrintStream(System.out));
+                System.setErr(new CompatibilityPrintStream(System.err));
+            } catch (Exception ex) {
+                ex.printStackTrace(System.err);
+            }
+        }
 
         // poseidon plus stackoverflow watchdog
         Thread.setDefaultUncaughtExceptionHandler(new GlobalErrorHandler());
