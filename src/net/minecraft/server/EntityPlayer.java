@@ -3,6 +3,7 @@ package net.minecraft.server;
 import com.legacyminecraft.poseidon.PoseidonConfig;
 import com.legacyminecraft.poseidon.event.PlayerDeathEvent;
 import com.projectposeidon.api.PoseidonUUID;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.ChunkCompressionThread;
 import org.bukkit.craftbukkit.CraftWorld;
@@ -26,7 +27,7 @@ public class EntityPlayer extends EntityHuman implements ICrafting {
     public double e;
     public List chunkCoordIntPairQueue = new LinkedList();
     public Set playerChunkCoordIntPairs = new HashSet();
-    public final List removeQueue = new LinkedList(); // poseidon
+    public final IntArrayList removeQueue = new IntArrayList(); // poseidon
     private int bL = -99999999;
     private int bM = 60;
     private ItemStack[] bN = new ItemStack[]{null, null, null, null, null};
@@ -112,6 +113,20 @@ public class EntityPlayer extends EntityHuman implements ICrafting {
         this.itemInWorldManager.a();
         --this.bM;
         this.activeContainer.a();
+
+        // Poseidon start
+        if (!this.world.isStatic && this.activeContainer != null && !this.activeContainer.b(this)) {
+            this.y();
+            this.activeContainer = this.defaultContainer;
+        }
+
+        int length = Math.min(this.removeQueue.size(), 127);
+        for (int i = 0; i < length; i++) {
+            int entityId = this.removeQueue.getInt(i);
+            this.netServerHandler.sendPacket(new Packet29DestroyEntity(entityId));
+        }
+        this.removeQueue.removeElements(0, length);
+        // Poseidon end
 
         for (int i = 0; i < 5; ++i) {
             ItemStack itemstack = this.c_(i);
@@ -211,42 +226,6 @@ public class EntityPlayer extends EntityHuman implements ICrafting {
 
     public void a(boolean flag) {
         super.m_();
-        
-        // Poseidon start
-        while (!this.removeQueue.isEmpty()) {
-            int i = Math.min(this.removeQueue.size(), 127);
-            int[] aint = new int[i];
-            Iterator iterator = this.removeQueue.iterator();
-            int j = 0;
-
-            while (iterator.hasNext() && j < i) {
-                aint[j++] = ((Integer) iterator.next()).intValue();
-                iterator.remove();
-            }
-
-            for (int k = 0; k < aint.length; k++) { // cant use array since not supported in b1.7.3
-                this.netServerHandler.sendPacket(new Packet29DestroyEntity(aint[k]));
-            }
-        }
-        // poseidon end
-
-        // Poseidon start
-        while (!this.removeQueue.isEmpty()) {
-            int i = Math.min(this.removeQueue.size(), 127);
-            int[] aint = new int[i];
-            Iterator iterator = this.removeQueue.iterator();
-            int j = 0;
-
-            while (iterator.hasNext() && j < i) {
-                aint[j++] = ((Integer) iterator.next()).intValue();
-                iterator.remove();
-            }
-
-            for (int k = 0; k < aint.length; k++) { // cant use array since not supported in b1.7.3
-                this.netServerHandler.sendPacket(new Packet29DestroyEntity(aint[k]));
-            }
-        }
-        // poseidon end
 
         for (int i = 0; i < this.inventory.getSize(); ++i) {
             ItemStack itemstack = this.inventory.getItem(i);
