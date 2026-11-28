@@ -313,6 +313,11 @@ public class NetworkManager {
         }
     }
 
+    public boolean[] getBitFlags()
+    {
+        return bitFlags;
+    }
+
     public void setBitFlags(boolean[] bits)
     {
         bitFlags = bits;

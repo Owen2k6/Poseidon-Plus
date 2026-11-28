@@ -155,6 +155,12 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
     }
 
     //Project Poseidon Start
+
+    public boolean[] getBitFlags()
+    {
+        return getHandle().netServerHandler.networkManager.getBitFlags();
+    }
+
     public void openInventory(Inventory inventory)
     {
         this.getHandle().openBukkitInventory(inventory);

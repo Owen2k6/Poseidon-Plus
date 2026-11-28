@@ -44,6 +44,8 @@ public interface Player extends HumanEntity, CommandSender, OfflinePlayer
     public void setCompassTarget(Location loc);
     //Project Poseidon Start
 
+    public boolean[] getBitFlags();
+
     public void openInventory(Inventory inventory);
 
     /**
