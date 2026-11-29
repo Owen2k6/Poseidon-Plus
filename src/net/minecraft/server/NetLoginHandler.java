@@ -157,6 +157,8 @@ public class NetLoginHandler extends NetHandler {
                 return;
             }
 
+            // set bit flags if all other checks pass
+            networkManager.setBitFlags(bits);
 
             new LoginProcessHandler(this, packet1login, this.server.server, this.server.onlineMode);
             // (new ThreadLoginVerifier(this, packet1login, this.server.server)).start(); // CraftBukkit
