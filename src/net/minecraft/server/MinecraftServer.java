@@ -1,6 +1,7 @@
 package net.minecraft.server;
 
 import com.legacyminecraft.poseidon.PoseidonConfig;
+import com.legacyminecraft.poseidon.utility.PerformanceMonitor;
 import com.projectposeidon.johnymuffin.UUIDManager;
 import com.legacyminecraft.poseidon.watchdog.WatchDogThread;
 import jline.ConsoleReader;
@@ -177,7 +178,7 @@ public class MinecraftServer implements Runnable, ICommandListener {
 
         //Start Watchdog
         watchDogThread = new WatchDogThread(Thread.currentThread());
-        if (PoseidonConfig.getInstance().getBoolean("settings.enable-watchdog", true)) {
+        if (PoseidonConfig.getInstance().getBoolean("settings.watchdog.enable", true)) {
             log.info("[Poseidon] Starting Watchdog to detect any server hangs!");
             watchDogThread.start();
             watchDogThread.tickUpdate();
@@ -386,6 +387,9 @@ public class MinecraftServer implements Runnable, ICommandListener {
             this.saveChunks();
         }
         // CraftBukkit end
+
+        // Project Poseidon - Listener and task performance reporting
+        PerformanceMonitor.printShutdownStatistics(log);
     }
 
     public void a() {

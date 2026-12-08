@@ -1,5 +1,8 @@
 package org.bukkit.craftbukkit.scheduler;
 
+import com.legacyminecraft.poseidon.PoseidonConfig;
+import com.legacyminecraft.poseidon.utility.PerformanceMonitor;
+import com.legacyminecraft.poseidon.utility.PerformanceStatistic;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitScheduler;
@@ -106,7 +109,52 @@ public class CraftScheduler implements BukkitScheduler, Runnable {
         Thread t = new Thread(this);
         t.start();
 
+        // Project Poseidon - Start - Synchronous task performance reporting
+        PoseidonConfig config = PoseidonConfig.getInstance();
+        this.taskPerformanceEnabled = config.getConfigBoolean("settings.performance-monitoring.task-reporting.enabled");
+        this.printOnSlowTask = config.getConfigBoolean("settings.performance-monitoring.task-reporting.print-on-slow-tasks.enabled");
+        this.printOnSlowTaskThreshold = config.getConfigInteger("settings.performance-monitoring.task-reporting.print-on-slow-tasks.value");
+
+        this.taskPerformance = PerformanceMonitor.getTaskPerformance();
+        // Project Poseidon - End - Synchronous task performance reporting
     }
+
+    // Project Poseidon - Start - Synchronous task performance reporting
+    private final boolean taskPerformanceEnabled;
+    private final Map<String, PerformanceStatistic> taskPerformance;
+
+    private final boolean printOnSlowTask;
+    private final int printOnSlowTaskThreshold;
+
+    /**
+     * Records how long a synchronous task took to run, and warns in the console if it was slow.
+     */
+    private void recordTaskPerformance(CraftTask task, long startTime) {
+        if (!taskPerformanceEnabled) {
+            return;
+        }
+
+        long duration = System.currentTimeMillis() - startTime;
+
+        String taskKey = (task.getOwner() == null || task.getOwner().getDescription() == null || task.getOwner().getDescription().getName() == null)
+                ? "Unknown"
+                : task.getOwner().getDescription().getName();
+
+        PerformanceStatistic statistic = taskPerformance.computeIfAbsent(taskKey, k -> new PerformanceStatistic());
+        statistic.update(duration);
+
+        // If task took longer than the threshold, print the performance statistics for the plugin
+        if (printOnSlowTask && duration > printOnSlowTaskThreshold) {
+            logger.log(Level.WARNING, String.format(
+                    "[Poseidon] Synchronous task %s from plugin %s took %d milliseconds. Statistics: %s",
+                    task.getTask().getClass().getName(),
+                    taskKey,
+                    duration,
+                    statistic.printStats()
+            ));
+        }
+    }
+    // Project Poseidon - End - Synchronous task performance reporting
 
     // If the main thread cannot obtain the lock, it doesn't wait
     public void mainThreadHeartbeat(long currentTick) {
@@ -125,6 +173,7 @@ public class CraftScheduler implements BukkitScheduler, Runnable {
                 long breakTime = System.currentTimeMillis() + 35; // max time spent in loop = 35ms
                 while (!syncedTasks.isEmpty() && System.currentTimeMillis() <= breakTime) {
                     CraftTask task = syncedTasks.removeFirst();
+                    long startTime = System.currentTimeMillis(); // Project Poseidon - Synchronous task performance reporting
                     try {
                         task.getTask().run();
                     } catch (Throwable t) {
@@ -134,6 +183,7 @@ public class CraftScheduler implements BukkitScheduler, Runnable {
                             schedulerQueue.remove(task);
                         }
                     }
+                    recordTaskPerformance(task, startTime); // Project Poseidon - Synchronous task performance reporting
                 }
             } finally {
                 syncedTasksLock.unlock();

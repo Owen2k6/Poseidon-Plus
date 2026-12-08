@@ -2,7 +2,10 @@ package org.bukkit.plugin;
 
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.MapMaker;
+import com.legacyminecraft.poseidon.PoseidonConfig;
 import com.legacyminecraft.poseidon.event.PoseidonCustomListener;
+import com.legacyminecraft.poseidon.utility.PerformanceMonitor;
+import com.legacyminecraft.poseidon.utility.PerformanceStatistic;
 import org.bukkit.Server;
 import org.bukkit.command.Command;
 import org.bukkit.command.PluginCommandYamlParser;
@@ -57,9 +60,55 @@ public final class SimplePluginManager implements PluginManager {
 
         defaultPerms.put(true, new HashSet<Permission>());
         defaultPerms.put(false, new HashSet<Permission>());
+
+        // Project Poseidon Start - Listener Performance Reporting
+        PoseidonConfig config = PoseidonConfig.getInstance();
+        this.listenerPerformanceEnabled = config.getConfigBoolean("settings.performance-monitoring.listener-reporting.enabled");
+        this.printOnSlowListener = config.getConfigBoolean("settings.performance-monitoring.listener-reporting.print-on-slow-listeners.enabled");
+        this.printOnSlowListenerThreshold = config.getConfigInteger("settings.performance-monitoring.listener-reporting.print-on-slow-listeners.value");
+
+        this.listenerPerformance = PerformanceMonitor.getListenerPerformance();
+        // Project Poseidon End
     }
 
     // Project Poseidon Start
+
+    private final boolean listenerPerformanceEnabled;
+    private final Map<String, PerformanceStatistic> listenerPerformance;
+
+    private final boolean printOnSlowListener;
+    private final int printOnSlowListenerThreshold;
+
+    /**
+     * Records how long a listener took to handle an event, and warns in the console if it was slow.
+     */
+    private void recordListenerPerformance(RegisteredListener registration, Event event, long startTime) {
+        if (!listenerPerformanceEnabled) {
+            return;
+        }
+
+        long duration = System.currentTimeMillis() - startTime;
+
+        Plugin plugin = registration.getPlugin();
+        String pluginName = (plugin == null || plugin.getDescription() == null || plugin.getDescription().getName() == null)
+                ? "Unknown"
+                : plugin.getDescription().getName();
+        String listenerKey = pluginName + ":" + registration.getListener().getClass().getName() + ":" + event.getType();
+
+        PerformanceStatistic statistic = listenerPerformance.computeIfAbsent(listenerKey, k -> new PerformanceStatistic());
+        statistic.update(duration);
+
+        // If event took longer than the threshold, print the performance statistics for the listener
+        if (printOnSlowListener && duration > printOnSlowListenerThreshold) {
+            server.getLogger().log(Level.WARNING, String.format(
+                    "[Poseidon] Event %s in %s took %d milliseconds. Statistics: %s",
+                    event.getType(),
+                    listenerKey,
+                    duration,
+                    statistic.printStats()
+            ));
+        }
+    }
 
     @Override
     public void registerEvents(Listener listener, @NotNull Plugin plugin) {
@@ -382,6 +431,8 @@ public final class SimplePluginManager implements PluginManager {
         {
             for (RegisteredListener registration : superEventListeners)
             {
+                long startTime = System.currentTimeMillis(); // Project Poseidon - Listener Performance Reporting
+
                 try
                 {
                     registration.callEvent(event);
@@ -406,11 +457,15 @@ public final class SimplePluginManager implements PluginManager {
                 } catch (Throwable ex) {
                     server.getLogger().log(Level.SEVERE, "§cCould not pass event " + event.getType() + " to " + registration.getPlugin().getDescription().getName(), ex);
                 }
+
+                recordListenerPerformance(registration, event, startTime); // Project Poseidon - Listener Performance Reporting
             }
         }
 
         if (eventListeners != null) {
             for (RegisteredListener registration : eventListeners) {
+                long startTime = System.currentTimeMillis(); // Project Poseidon - Listener Performance Reporting
+
                 try {
                     registration.callEvent(event);
                 } catch (AuthorNagException ex) {
@@ -434,6 +489,8 @@ public final class SimplePluginManager implements PluginManager {
                 } catch (Throwable ex) {
                     server.getLogger().log(Level.SEVERE, "§cCould not pass event " + event.getType() + " to " + registration.getPlugin().getDescription().getName(), ex);
                 }
+
+                recordListenerPerformance(registration, event, startTime); // Project Poseidon - Listener Performance Reporting
             }
         }
     }
