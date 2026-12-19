@@ -4,7 +4,9 @@ import com.legacyminecraft.poseidon.PoseidonConfig;
 import com.projectposeidon.johnymuffin.UUIDManager;
 
 import java.io.*;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.UUID;
 import java.util.logging.Logger;
@@ -166,41 +168,39 @@ public class PlayerNBTManager implements PlayerFileData, IDataManager {
         }
     }
 
+    // Player saves can be requested from more than one thread (plugins calling savePlayers()/kickPlayer() off the
+    // main thread, shutdown, autosave). The old implementation wrote every player through one shared "_tmp_.dat",
+    // so two overlapping saves could rename player B's data over player A's file. Saves are now serialized and each
+    // player gets their own temp file, which is moved over the real file in a single step.
+    private final Object playerSaveLock = new Object();
+
     public void a(EntityHuman entityhuman) {
+        String fileName;
         if ((boolean) PoseidonConfig.getInstance().getConfigOption("settings.save-playerdata-by-uuid")) {
-            try {
-                NBTTagCompound nbttagcompound = new NBTTagCompound();
-
-                entityhuman.d(nbttagcompound);
-                File file1 = new File(this.c, "_tmp_.dat");
-                //File file2 = new File(this.c, entityhuman.name + ".dat");
-                //UUIDPlayerStorage.getInstance().getUUIDGraceful(entityhuman.name)
-                File file2 = new File(this.c, UUIDManager.getInstance().getUUIDGraceful(entityhuman.name) + ".dat");
-                CompressedStreamTools.a(nbttagcompound, Files.newOutputStream(file1.toPath()));
-                if (file2.exists()) {
-                    file2.delete();
-                }
-
-                file1.renameTo(file2);
-            } catch (Exception exception) {
-                a.warning("Failed to save player data for " + entityhuman.name);
-            }
+            fileName = String.valueOf(UUIDManager.getInstance().getUUIDGraceful(entityhuman.name));
         } else {
+            fileName = entityhuman.name;
+        }
+
+        synchronized (this.playerSaveLock) {
+            File file1 = new File(this.c, fileName + ".dat.tmp");
+            File file2 = new File(this.c, fileName + ".dat");
             try {
                 NBTTagCompound nbttagcompound = new NBTTagCompound();
 
                 entityhuman.d(nbttagcompound);
-                File file1 = new File(this.c, "_tmp_.dat");
-                File file2 = new File(this.c, entityhuman.name + ".dat");
-
-                CompressedStreamTools.a(nbttagcompound, Files.newOutputStream(file1.toPath()));
-                if (file2.exists()) {
-                    file2.delete();
+                try (OutputStream out = Files.newOutputStream(file1.toPath())) {
+                    CompressedStreamTools.a(nbttagcompound, out);
                 }
 
-                file1.renameTo(file2);
+                try {
+                    Files.move(file1.toPath(), file2.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException exception) {
+                    Files.move(file1.toPath(), file2.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
             } catch (Exception exception) {
-                a.warning("Failed to save player data for " + entityhuman.name);
+                a.log(java.util.logging.Level.WARNING, "Failed to save player data for " + entityhuman.name, exception);
+                file1.delete();
             }
         }
     }
